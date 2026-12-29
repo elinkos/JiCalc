@@ -1,0 +1,6 @@
+{
+  "name": "极算 Axiom",
+  "description": "任意精度、单位量纲、歧义容错与可追溯的全功能科学计算工作台",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
