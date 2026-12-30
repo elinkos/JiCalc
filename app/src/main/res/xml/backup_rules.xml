@@ -6,8 +6,6 @@
    See https://developer.android.com/about/versions/12/backup-restore
 -->
 <full-backup-content>
-    <!--
-   <include domain="sharedpref" path="."/>
-   <exclude domain="sharedpref" path="device.xml"/>
--->
+    <!-- Exclude Preferences DataStore containing user-supplied AI API keys -->
+    <exclude domain="file" path="datastore/axiom_presets.preferences_pb" />
 </full-backup-content>

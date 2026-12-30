@@ -137,6 +137,26 @@ class AxiomEngineTest {
         val log = SandboxScriptEngine.execute("a = 10\nfor i in 1..3\nprint a * i\nend", CalcPresetConfig())
         assertNull(log.error)
         assertEquals(3, log.outputs.size)
+
+        val nestedLog = SandboxScriptEngine.execute(
+            "for i in 1..3\nfor j in 1..2\nprint i * j\nend\nend",
+            CalcPresetConfig()
+        )
+        assertNull(nestedLog.error)
+        assertEquals(6, nestedLog.outputs.size)
+        assertTrue(nestedLog.outputs.last().endsWith("= 6"))
+
+        val overflowLog = SandboxScriptEngine.execute(
+            "for i in 1..100\nfor j in 1..100\nprint 1\nend\nend",
+            CalcPresetConfig()
+        )
+        assertNotNull(overflowLog.error)
+
+        val missingEndLog = SandboxScriptEngine.execute(
+            "for i in 1..2\nprint i",
+            CalcPresetConfig()
+        )
+        assertNotNull(missingEndLog.error)
     }
 
     @Test

@@ -5,15 +5,10 @@
 -->
 <data-extraction-rules>
     <cloud-backup>
-        <!-- TODO: Use <include> and <exclude> to control what is backed up.
-        <include .../>
-        <exclude .../>
-        -->
+        <!-- Exclude Preferences DataStore containing user-supplied AI API keys -->
+        <exclude domain="file" path="datastore/axiom_presets.preferences_pb" />
     </cloud-backup>
-    <!--
     <device-transfer>
-        <include .../>
-        <exclude .../>
+        <exclude domain="file" path="datastore/axiom_presets.preferences_pb" />
     </device-transfer>
-    -->
 </data-extraction-rules>

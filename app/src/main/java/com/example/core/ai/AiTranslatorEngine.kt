@@ -156,14 +156,19 @@ object AiTranslatorEngine {
                 }
             }
 
-            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
-                writer.write(payload.toString())
-                writer.flush()
-            }
+            val (code, responseText) = try {
+                OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
+                    writer.write(payload.toString())
+                    writer.flush()
+                }
 
-            val code = conn.responseCode
-            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val responseText = stream?.bufferedReader(Charsets.UTF_8)?.use(BufferedReader::readText) ?: ""
+                val statusCode = conn.responseCode
+                val stream = if (statusCode in 200..299) conn.inputStream else conn.errorStream
+                val body = stream?.bufferedReader(Charsets.UTF_8)?.use(BufferedReader::readText) ?: ""
+                statusCode to body
+            } finally {
+                conn.disconnect()
+            }
 
             if (code !in 200..299) {
                 val hint = when (code) {

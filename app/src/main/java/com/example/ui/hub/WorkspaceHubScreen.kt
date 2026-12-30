@@ -1,6 +1,7 @@
 package com.example.ui.hub
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -15,11 +16,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.example.R
 import com.example.ui.AxiomViewModel
 import com.example.ui.WorkspaceDestination
@@ -169,9 +168,6 @@ fun WorkspaceHubScreen(
                 contentPadding = PaddingValues(bottom = 28.dp)
             ) {
                 item {
-                    val previewPainter = if (LocalInspectionMode.current) {
-                        painterResource(R.drawable.img_workbench_hero_1798428801508)
-                    } else null
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -179,11 +175,9 @@ fun WorkspaceHubScreen(
                             .aspectRatio(16f / 7.5f)
                             .clip(RoundedCornerShape(18.dp))
                     ) {
-                        AsyncImage(
-                            model = R.drawable.img_workbench_hero_1798428801508,
+                        Image(
+                            painter = painterResource(R.drawable.img_workbench_hero_1798428801508),
                             contentDescription = "科学工作区视觉横幅",
-                            placeholder = previewPainter,
-                            error = previewPainter,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
                         )

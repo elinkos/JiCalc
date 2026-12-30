@@ -28,50 +28,67 @@ object SandboxScriptEngine {
             "沙箱权限：纯数学计算（禁止网络/文件系统/系统调用）",
             "使用预设：${preset.provenanceSummary()}"
         )
-        var stepCounter = 0
+        val stepCounter = intArrayOf(0)
 
         try {
-            var idx = 0
-            while (idx < lines.size) {
-                if (++stepCounter > MAX_STEPS) throw IllegalStateException("超出安全步数上限 ($MAX_STEPS 步)，已中止以防死循环")
-                val line = lines[idx]
-
-                when {
-                    line.startsWith("for ") -> {
-                        // Syntax: for i in 1..10 { ... } or single line until "end"
-                        val m = Regex("""^for\s+([a-zA-Z_]\w*)\s+in\s+(-?\d+)\.\.(-?\d+)$""").matchEntire(line)
-                            ?: throw IllegalArgumentException("第 ${idx + 1} 行循环语法错误，示例：for i in 1..5")
-                        val varName = m.groupValues[1]
-                        val start = m.groupValues[2].toInt()
-                        val end = m.groupValues[3].toInt()
-                        val endIdx = findMatchingEnd(lines, idx + 1)
-                        val body = lines.subList(idx + 1, endIdx)
-                        val range = if (start <= end) start..end else start downTo end
-                        for (v in range) {
-                            if (++stepCounter > MAX_STEPS) throw IllegalStateException("循环迭代超出安全上限 ($MAX_STEPS)")
-                            vars[varName] = Quantity(BigDecimal(v))
-                            for (bLine in body) {
-                                runSingleLine(bLine, vars, preset, outputs, audit)
-                            }
-                        }
-                        idx = endIdx + 1
-                    }
-                    line == "end" -> idx++
-                    else -> {
-                        runSingleLine(line, vars, preset, outputs, audit)
-                        idx++
-                    }
-                }
-            }
+            executeBlock(lines, 0, lines.size, vars, preset, outputs, audit, stepCounter)
             return ScriptExecutionLog(outputs, audit, null)
         } catch (e: Exception) {
             return ScriptExecutionLog(outputs, audit, e.message ?: "脚本执行失败")
         }
     }
 
-    private fun findMatchingEnd(lines: List<String>, fromIdx: Int): Int {
+    private fun tick(stepCounter: IntArray, reason: String) {
+        if (++stepCounter[0] > MAX_STEPS) {
+            throw IllegalStateException("$reason ($MAX_STEPS)")
+        }
+    }
+
+    private fun executeBlock(
+        lines: List<String>,
+        startIdx: Int,
+        endExclusive: Int,
+        vars: MutableMap<String, Quantity>,
+        preset: CalcPresetConfig,
+        outputs: MutableList<String>,
+        audit: MutableList<String>,
+        stepCounter: IntArray,
+    ) {
+        var idx = startIdx
+        while (idx < endExclusive) {
+            tick(stepCounter, "超出安全步数上限，已中止以防死循环")
+            val line = lines[idx]
+
+            when {
+                line.startsWith("for ") -> {
+                    val m = Regex("""^for\s+([a-zA-Z_]\w*)\s+in\s+(-?\d+)\.\.(-?\d+)$""").matchEntire(line)
+                        ?: throw IllegalArgumentException("第 ${idx + 1} 行循环语法错误，示例：for i in 1..5")
+                    val varName = m.groupValues[1]
+                    val start = m.groupValues[2].toIntOrNull()
+                        ?: throw IllegalArgumentException("第 ${idx + 1} 行循环起点超出整数范围")
+                    val end = m.groupValues[3].toIntOrNull()
+                        ?: throw IllegalArgumentException("第 ${idx + 1} 行循环终点超出整数范围")
+                    val endIdx = findMatchingEnd(lines, idx + 1, endExclusive)
+                    val range = if (start <= end) start..end else start downTo end
+                    for (v in range) {
+                        tick(stepCounter, "循环迭代超出安全上限")
+                        vars[varName] = Quantity(BigDecimal(v))
+                        executeBlock(lines, idx + 1, endIdx, vars, preset, outputs, audit, stepCounter)
+                    }
+                    idx = endIdx + 1
+                }
+                line == "end" -> idx++
+                else -> {
+                    runSingleLine(line, vars, preset, outputs, audit)
+                    idx++
+                }
+            }
+        }
+    }
+
+    private fun findMatchingEnd(lines: List<String>, fromIdx: Int, endExclusive: Int): Int {
         var depth = 1
-        for (i in fromIdx until lines.size) {
+        for (i in fromIdx until endExclusive) {
             if (lines[i].startsWith("for ")) depth++
             else if (lines[i] == "end") {
                 depth--
