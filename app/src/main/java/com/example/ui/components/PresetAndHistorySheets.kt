@@ -245,7 +245,7 @@ fun HistoryAuditSheet(
                         val json = repository.exportHistoryJson(filtered, preset)
                         val shareIntent = Intent(Intent.ACTION_SEND).apply {
                             type = "application/json"
-                            putExtra(Intent.EXTRA_SUBJECT, "极算 Axiom 审计记录导出")
+                            putExtra(Intent.EXTRA_SUBJECT, "JiCalc 审计记录导出")
                             putExtra(Intent.EXTRA_TEXT, json)
                         }
                         context.startActivity(Intent.createChooser(shareIntent, "分享计算与单位定义 JSON"))

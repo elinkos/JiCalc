@@ -1,3 +1,4 @@
 <resources>
-    <string name="app_name">极算 Axiom</string>
+    <string name="app_name">JiCalc</string>
+    <string name="app_subtitle">All-in-One Calculator</string>
 </resources>

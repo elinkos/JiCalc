@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "AxiomCalc"
+rootProject.name = "JiCalc"
 
 include(":app")

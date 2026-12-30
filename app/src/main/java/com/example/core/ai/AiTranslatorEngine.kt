@@ -97,7 +97,7 @@ data class AiTranslationOutcome(
 object AiTranslatorEngine {
 
     private val SYSTEM_PROMPT = """
-你是“极算 Axiom”高精度计算器的语义与公式转译助手。
+你是“JiCalc”高精度计算器的语义与公式转译助手。
 严禁由你直接口算或编造最终数值结果！你的职责仅仅是把用户的口语需求或图片中的数学/物理/表格问题，拆解为标准表达式或 CSV 数据表，交给本地高精度引擎计算并验证。
 
 请严格只输出一个 JSON 对象，不要包含额外解释，格式如下：
