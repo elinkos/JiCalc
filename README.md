@@ -15,19 +15,20 @@
 
 ## 云端构建（GitHub Actions）
 
-项目已配置 [.github/workflows/android-ci.yml](.github/workflows/android-ci.yml)，在推送到 `main` 分支、发起 PR 或手动触发时会自动执行：
+项目已配置 [.github/workflows/android-ci.yml](.github/workflows/android-ci.yml)，在推送到 `main` 分支、发起 PR 或手动触发（支持选择是否先跑单元测试）时会自动执行：
 
-1. 环境准备：JDK 21 + Android SDK Platform 37 + Gradle 缓存
-2. 校验与构建：`./gradlew testDebugUnitTest assembleDebug`
-3. 产物上传：
-   - `JiCalc-debug-apk`（可下载安装的 Debug APK）
-   - `JiCalc-unit-test-reports`（单元测试 HTML 报告）
+1. 环境准备：JDK 21 + Android SDK Platform 37 + Gradle 缓存 + Robolectric 依赖缓存
+2. 校验与构建：`./gradlew :app:testDebugUnitTest` 与 `:app:assembleDebug`
+3. 正式打包（配置 Secrets 时自动启用）：开启 R8 混淆与资源裁剪，执行 `:app:assembleRelease :app:bundleRelease`
+4. 产物上传：
+   - Actions Artifacts：`JiCalc-debug-apk`、`JiCalc-unit-test-reports`（及配置签名后的 `JiCalc-release-apk`、`JiCalc-release-aab`）
+   - 滚动预发布 Release：`ci-latest`（非 PR 事件下自动同步最新 APK/AAB）
 
 ### 签名说明
 
 - **Debug 构建**：若根目录存在 `debug.keystore` 则使用自定义配置，否则自动回退到 AGP 默认 debug keystore，无需额外配置即可在云端构建。
-- **Release 构建**：可通过环境变量注入正式签名：
-  - `KEYSTORE_PATH`（默认 `${rootDir}/my-upload-key.jks`）
+- **Release 构建**：在仓库 `Settings -> Secrets and variables -> Actions` 添加以下 Secrets 即可自动构建正式签名 APK 与 AAB：
+  - `UPLOAD_KEYSTORE_BASE64`（上传证书的 Base64 内容）
   - `STORE_PASSWORD`
   - `KEY_PASSWORD`
   - `KEY_ALIAS`（可选，默认 `upload`）

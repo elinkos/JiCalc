@@ -8,7 +8,7 @@ import androidx.room.RoomDatabase
 @Database(
     entities = [HistoryEntity::class, CustomUnitEntity::class, OfflineFxRateEntity::class],
     version = 1,
-    exportSchema = false,
+    exportSchema = true,
 )
 abstract class AxiomDatabase : RoomDatabase() {
     abstract fun historyDao(): HistoryDao
