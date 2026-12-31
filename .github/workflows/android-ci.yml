@@ -79,9 +79,23 @@ jobs:
           fi
           KEYSTORE_FILE="${RUNNER_TEMP}/my-upload-key.jks"
           ALIAS="${KEY_ALIAS:-upload}"
-          printf '%s' "$UPLOAD_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$KEYSTORE_FILE"
+          python3 - "$KEYSTORE_FILE" <<'PY'
+import base64, os, re, sys
+raw = os.environ["UPLOAD_KEYSTORE_BASE64"]
+cleaned = re.sub(r"\s+", "", raw)
+bad = re.sub(r"[A-Za-z0-9+/=]", "", cleaned)
+print(f"Keystore b64 raw_len={len(raw)} cleaned_len={len(cleaned)} mod4={len(cleaned)%4} bad_chars={len(bad)}")
+if len(bad) > 0:
+    print(f"Bad codepoints: {[hex(ord(c)) for c in set(bad)]}")
+    sys.exit(1)
+data = base64.b64decode(cleaned, validate=True)
+with open(sys.argv[1], "wb") as f:
+    f.write(data)
+print(f"Decoded keystore bytes={len(data)}")
+PY
           if ! keytool -list -keystore "$KEYSTORE_FILE" -alias "$ALIAS" -storepass "$STORE_PASSWORD" >/dev/null 2>&1; then
             echo "::error::无法用提供的 STORE_PASSWORD 打开上传证书，或证书中缺少 alias '${ALIAS}'。"
+            keytool -list -keystore "$KEYSTORE_FILE" -alias "$ALIAS" -storepass "$STORE_PASSWORD" || true
             exit 1
           fi
           echo "KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
