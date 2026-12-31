@@ -83,7 +83,7 @@ data class Quantity(
             )
         }
         val newRational = if (rational != null && other.rational != null &&
-            displayUnit?.id == other.displayUnit?.id && displayUnit == null
+            displayUnit == null && other.displayUnit == null
         ) {
             rational + other.rational
         } else null

@@ -103,20 +103,22 @@ object FittingAndInterpolationEngine {
         val meanY = if (validYs.isNotEmpty()) validYs.average() else 0.0
 
         for (pt in activeRaw) {
-            val xValid = pt.x != null && pt.x.isFinite()
-            val yValid = pt.y != null && pt.y.isFinite()
+            val x = pt.x
+            val y = pt.y
+            val xValid = x != null && x.isFinite()
+            val yValid = y != null && y.isFinite()
             if (!xValid || !yValid) {
                 when (missingPolicy) {
                     MissingValuePolicy.ERROR -> return Result.failure(IllegalArgumentException("第 ${pt.index + 1} 行存在缺失或无效数值"))
                     MissingValuePolicy.SKIP -> continue
                     MissingValuePolicy.IMPUTE_MEAN -> {
                         if (validXs.isEmpty() || validYs.isEmpty()) continue
-                        cleanPoints += Triple(pt.index, if (xValid) pt.x!! else meanX, if (yValid) pt.y!! else meanY)
+                        cleanPoints += Triple(pt.index, if (xValid) x else meanX, if (yValid) y else meanY)
                         weights += pt.weight.coerceAtLeast(1e-6)
                     }
                 }
             } else {
-                cleanPoints += Triple(pt.index, pt.x!!, pt.y!!)
+                cleanPoints += Triple(pt.index, x, y)
                 weights += if (useWeights) pt.weight.coerceAtLeast(1e-6) else 1.0
             }
         }

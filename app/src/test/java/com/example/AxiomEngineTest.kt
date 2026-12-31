@@ -173,6 +173,10 @@ class AxiomEngineTest {
 
         val realSin = ExpressionEngine.evaluateReal("sin(pi/2)", 0.0, CalcPresetConfig(angleMode = AngleMode.RAD))
         assertEquals(1.0, realSin, 1e-9)
+
+        val invalidLunar = DomainToolsEngine.toLunarDate(2026, 2, 30)
+        assertNotNull(invalidLunar.boundaryNote)
+        assertTrue(invalidLunar.lunarText.contains("无效"))
     }
 
     @Test

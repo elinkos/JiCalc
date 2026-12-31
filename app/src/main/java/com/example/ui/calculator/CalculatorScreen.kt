@@ -1,5 +1,6 @@
 package com.example.ui.calculator
 
+import android.content.ClipData
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -18,10 +19,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -34,6 +35,7 @@ import com.example.ui.WorkspaceDestination
 import com.example.ui.components.HistoryAuditSheet
 import com.example.ui.components.PresetSettingsSheet
 import com.example.ui.theme.JetBrainsMonoFamily
+import kotlinx.coroutines.launch
 
 private enum class KeypadTab(val label: String) {
     BASIC("标准"),
@@ -64,7 +66,8 @@ fun CalculatorScreen(
     var showSteps by remember { mutableStateOf(false) }
     var showFullDigitsDialog by remember { mutableStateOf<String?>(null) }
 
-    val clipboardManager = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -216,14 +219,21 @@ fun CalculatorScreen(
                             ),
                             trailingIcon = {
                                 Row {
-                                    val clip = clipboardManager.getText()?.text
-                                    if (!clip.isNullOrBlank()) {
-                                        IconButton(onClick = {
-                                            viewModel.updateExpression(clip)
-                                            viewModel.submitEvaluation()
-                                        }) {
-                                            Icon(Icons.Default.ContentPaste, contentDescription = "粘贴并解析")
+                                    IconButton(onClick = {
+                                        scope.launch {
+                                            val clipText = clipboard.getClipEntry()
+                                                ?.clipData
+                                                ?.takeIf { it.itemCount > 0 }
+                                                ?.getItemAt(0)
+                                                ?.text
+                                                ?.toString()
+                                            if (!clipText.isNullOrBlank()) {
+                                                viewModel.updateExpression(clipText)
+                                                viewModel.submitEvaluation()
+                                            }
                                         }
+                                    }) {
+                                        Icon(Icons.Default.ContentPaste, contentDescription = "粘贴并解析")
                                     }
                                     if (expression.isNotEmpty()) {
                                         IconButton(onClick = { viewModel.clearAll() }) {
@@ -344,7 +354,11 @@ fun CalculatorScreen(
                                                 )
                                             }
                                             IconButton(onClick = {
-                                                clipboardManager.setText(AnnotatedString(res.formatted.primaryText))
+                                                scope.launch {
+                                                    clipboard.setClipEntry(
+                                                        ClipEntry(ClipData.newPlainText("JiCalc", res.formatted.primaryText))
+                                                    )
+                                                }
                                             }) {
                                                 Icon(Icons.Default.ContentCopy, contentDescription = "复制结果")
                                             }
@@ -616,7 +630,11 @@ fun CalculatorScreen(
             },
             confirmButton = {
                 TextButton(onClick = {
-                    clipboardManager.setText(AnnotatedString(fullStr))
+                    scope.launch {
+                        clipboard.setClipEntry(
+                            ClipEntry(ClipData.newPlainText("JiCalc", fullStr))
+                        )
+                    }
                     showFullDigitsDialog = null
                 }) { Text("复制全部") }
             },

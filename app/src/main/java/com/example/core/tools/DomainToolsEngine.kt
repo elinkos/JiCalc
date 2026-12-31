@@ -197,8 +197,30 @@ object DomainToolsEngine {
                 boundaryNote = "公元 1 年前或 9999 年后不作静默推算"
             )
         }
-        val greg = GregorianCalendar(year, month1to12 - 1, day)
-        val cc = ChineseCalendar(greg.time)
+        if (month1to12 !in 1..12 || day !in 1..31) {
+            return LunarInfo(
+                lunarText = "无效公历日期 ($year-$month1to12-$day)",
+                zodiac = "-",
+                stemBranch = "-",
+                boundaryNote = "请检查月份 (1~12) 与日期 (1~31)"
+            )
+        }
+        val greg = GregorianCalendar().apply {
+            isLenient = false
+            clear()
+            set(year, month1to12 - 1, day)
+        }
+        val date = try {
+            greg.time
+        } catch (_: IllegalArgumentException) {
+            return LunarInfo(
+                lunarText = "无效公历日期 ($year-$month1to12-$day)",
+                zodiac = "-",
+                stemBranch = "-",
+                boundaryNote = "该月份不存在第 $day 日"
+            )
+        }
+        val cc = ChineseCalendar(date)
         val cYear = cc.get(ChineseCalendar.YEAR) // 1..60 in cycle
         val cMonth = cc.get(ChineseCalendar.MONTH)
         val isLeap = cc.get(ChineseCalendar.IS_LEAP_MONTH) == 1
