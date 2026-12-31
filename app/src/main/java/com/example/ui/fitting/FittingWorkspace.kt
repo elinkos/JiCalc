@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -289,7 +290,7 @@ fun FittingWorkspace(
                                             },
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
-                                            Icon(Icons.Default.ShowChart, contentDescription = null)
+                                            Icon(Icons.AutoMirrored.Filled.ShowChart, contentDescription = null)
                                             Spacer(Modifier.width(6.dp))
                                             Text("叠加拟合曲线与样本点到函数图像")
                                         }

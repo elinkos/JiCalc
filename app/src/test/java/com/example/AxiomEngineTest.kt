@@ -160,6 +160,22 @@ class AxiomEngineTest {
     }
 
     @Test
+    fun `natural language conversion preserves gallon and handles inch arithmetic`() {
+        val galToL = ExpressionEngine.evaluate("1加仑 to L") as EvaluationResult.Success
+        assertEquals(3.785411784, galToL.quantity.displayValue(CalcPresetConfig().mathContext).toDouble(), 1e-6)
+
+        val inchAdd = ExpressionEngine.evaluate("5 in +3")
+        assertTrue(inchAdd is EvaluationResult.Error)
+        assertFalse((inchAdd as EvaluationResult.Error).message.contains("未找到目标单位"))
+
+        val cmToM = ExpressionEngine.evaluate("500 cm 等于多少 m") as EvaluationResult.Success
+        assertEquals(5.0, cmToM.quantity.displayValue(CalcPresetConfig().mathContext).toDouble(), 1e-9)
+
+        val realSin = ExpressionEngine.evaluateReal("sin(pi/2)", 0.0, CalcPresetConfig(angleMode = AngleMode.RAD))
+        assertEquals(1.0, realSin, 1e-9)
+    }
+
+    @Test
     fun `big number mixed with normal and small decimals preserves exactness and warns on absorption`() {
         // Exact Rational keeps (10^100 + 1) - 10^100 = 1 without float/50-digit loss!
         val cancel = ExpressionEngine.evaluate("(10^100 + 1) - 10^100") as EvaluationResult.Success

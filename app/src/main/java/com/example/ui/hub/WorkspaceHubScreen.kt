@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -41,7 +42,7 @@ fun WorkspaceHubScreen(
     val cards = listOf(
         WorkspaceCardMeta(
             WorkspaceDestination.GRAPH,
-            Icons.Default.ShowChart,
+            Icons.AutoMirrored.Filled.ShowChart,
             "P1 核心",
             "二维函数绘图 y=f(x)、多函数叠加、手势缩放平移、点选追踪、导数切线、积分阴影、间断点严格断开不硬连。"
         ),

@@ -44,6 +44,12 @@ object ExpressionEngine {
         data object Comma : Token()
     }
 
+    private val CONVERSION_QUERY_REGEX = Regex(
+        """^(.+?)\s*(?:等于多少|是多少|换算成|换算为|转换成|转为|->|=>|\bto\b|\bin\b)\s*([^+\-*/^0-9\s][^\s]*)\s*[？?]?$""",
+        RegexOption.IGNORE_CASE
+    )
+    private val ADD_CN_REGEX = Regex("""加(?!仑)""")
+
     fun evaluate(
         rawInput: String,
         preset: CalcPresetConfig = CalcPresetConfig(),
@@ -57,16 +63,11 @@ object ExpressionEngine {
         }
 
         val ambiguities = AmbiguityDetector.detect(trimmed, preset, confirmedAmbiguities)
-
-        // 1. Check natural-language / conversion pattern: "<expr> 等于多少 <targetUnit>" or "<expr> to <targetUnit>"
         val convPair = splitConversionQuery(trimmed)
         val exprPart = convPair?.first ?: trimmed
         val targetUnitToken = convPair?.second
-
-        // 2. Normalize Chinese natural language operators and symbols
         val normalized = normalizeNaturalLanguage(exprPart)
 
-        // 3. Check unbalanced parentheses and suggest auto-fix
         val openCount = normalized.count { it == '(' }
         val closeCount = normalized.count { it == ')' }
         if (openCount > closeCount) {
@@ -88,34 +89,7 @@ object ExpressionEngine {
 
         val steps = mutableListOf<CalculationStep>()
         return try {
-            val tokens = tokenize(normalized)
-            if (tokens.isEmpty()) {
-                return EvaluationResult.Error("无法识别有效表达式", ambiguities = ambiguities)
-            }
-            val parser = Parser(tokens, preset, customUnits, variables, steps)
-            var qty = parser.parseExpression()
-            if (!parser.isAtEnd()) {
-                throw CalcException(
-                    "意外的符号 '${parser.peek()}'",
-                    suggestion = "请检查运算符或单位名称是否正确"
-                )
-            }
-
-            if (targetUnitToken != null) {
-                val targetUnit = UnitRegistry.findUnit(targetUnitToken, preset, customUnits)
-                    ?: throw CalcException(
-                        "未找到目标单位 “$targetUnitToken”",
-                        suggestion = "可在单位注册表中查看支持的标准/传统/自定义单位"
-                    )
-                val converted = qty.convertTo(targetUnit, preset.mathContext)
-                steps += CalculationStep(
-                    steps.size + 1,
-                    "单位换算 → ${targetUnit.nameZh} (${targetUnit.symbol})",
-                    "来源说明: ${targetUnit.sourceNote}"
-                )
-                qty = converted
-            }
-
+            val qty = parseAndConvert(normalized, targetUnitToken, preset, customUnits, variables, steps)
             val formatted = NumberFormatter.format(qty, preset)
             if (formatted.exceededJiLimit) {
                 steps += CalculationStep(
@@ -155,44 +129,68 @@ object ExpressionEngine {
         }
     }
 
+    private fun parseAndConvert(
+        normalized: String,
+        targetUnitToken: String?,
+        preset: CalcPresetConfig,
+        customUnits: List<UnitDef>,
+        variables: Map<String, Quantity>,
+        steps: MutableList<CalculationStep>,
+    ): Quantity {
+        val tokens = tokenize(normalized)
+        if (tokens.isEmpty()) throw CalcException("无法识别有效表达式")
+        val parser = Parser(tokens, preset, customUnits, variables, steps)
+        var qty = parser.parseExpression()
+        if (!parser.isAtEnd()) {
+            throw CalcException(
+                "意外的符号 '${parser.peek()}'",
+                suggestion = "请检查运算符或单位名称是否正确"
+            )
+        }
+        if (targetUnitToken != null) {
+            val targetUnit = UnitRegistry.findUnit(targetUnitToken, preset, customUnits)
+                ?: throw CalcException(
+                    "未找到目标单位 “$targetUnitToken”",
+                    suggestion = "可在单位注册表中查看支持的标准/传统/自定义单位"
+                )
+            val converted = qty.convertTo(targetUnit, preset.mathContext)
+            steps += CalculationStep(
+                steps.size + 1,
+                "单位换算 → ${targetUnit.nameZh} (${targetUnit.symbol})",
+                "来源说明: ${targetUnit.sourceNote}"
+            )
+            qty = converted
+        }
+        return qty
+    }
+
     fun evaluateReal(
         expression: String,
         xValue: Double,
         preset: CalcPresetConfig = CalcPresetConfig(),
         extraVariables: Map<String, Double> = emptyMap(),
     ): Double {
+        val trimmed = expression.trim()
+        if (trimmed.isEmpty()) return Double.NaN
         val vars = buildMap {
             put("x", Quantity(BigDecimal.valueOf(xValue)))
             extraVariables.forEach { (k, v) ->
                 if (v.isFinite()) put(k, Quantity(BigDecimal.valueOf(v)))
             }
         }
-        val res = evaluate(
-            rawInput = expression,
-            preset = preset,
-            variables = vars,
-            confirmedAmbiguities = AmbiguityType.entries.toSet(),
-        )
-        return when (res) {
-            is EvaluationResult.Success -> {
-                if (!res.quantity.dimension.isDimensionless) Double.NaN
-                else res.quantity.baseValue.toDouble()
-            }
-            is EvaluationResult.Error -> Double.NaN
+        return try {
+            val convPair = splitConversionQuery(trimmed)
+            val normalized = normalizeNaturalLanguage(convPair?.first ?: trimmed)
+            val qty = parseAndConvert(normalized, convPair?.second, preset, emptyList(), vars, mutableListOf())
+            if (!qty.dimension.isDimensionless) Double.NaN else qty.baseValue.toDouble()
+        } catch (_: Exception) {
+            Double.NaN
         }
     }
 
     private fun splitConversionQuery(input: String): Pair<String, String>? {
-        val patterns = listOf(
-            Regex("""^(.+?)\s*(?:等于多少|是多少|换算成|换算为|转换成|转为|->|=>|\bto\b|\bin\b)\s*([^\s]+)\s*[？?]?$""", RegexOption.IGNORE_CASE)
-        )
-        for (p in patterns) {
-            val m = p.matchEntire(input)
-            if (m != null) {
-                return m.groupValues[1].trim() to m.groupValues[2].trim()
-            }
-        }
-        return null
+        val m = CONVERSION_QUERY_REGEX.matchEntire(input) ?: return null
+        return m.groupValues[1].trim() to m.groupValues[2].trim()
     }
 
     private fun normalizeNaturalLanguage(input: String): String {
@@ -203,7 +201,7 @@ object ExpressionEngine {
             .replace("×", "*")
             .replace("÷", "/")
             .replace("−", "-")
-            .replace("加", " + ")
+            .replace(ADD_CN_REGEX, " + ")
             .replace("减去", " - ")
             .replace("减", " - ")
             .replace("乘以", " * ")

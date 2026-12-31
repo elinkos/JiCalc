@@ -31,7 +31,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "21"
@@ -50,7 +50,7 @@ jobs:
           sdkmanager --install "platforms;android-37.0" || sdkmanager --install "platforms;android-37"
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Cache Robolectric runtime dependencies
         uses: actions/cache@v4
@@ -107,6 +107,10 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: ./gradlew :app:assembleRelease :app:bundleRelease --no-daemon --stacktrace
 
+      - name: Verify Release R8 build (unsigned)
+        if: steps.signing.outputs.ready != 'true'
+        run: ./gradlew :app:assembleRelease --no-daemon --stacktrace
+
       - name: Upload Release APK artifact
         if: steps.signing.outputs.ready == 'true'
         uses: actions/upload-artifact@v4
@@ -145,11 +149,11 @@ jobs:
             cp app/build/outputs/apk/debug/app-debug.apk "${RUNNER_TEMP}/JiCalc-debug.apk"
             ASSETS+=("${RUNNER_TEMP}/JiCalc-debug.apk")
           fi
-          if [ -f app/build/outputs/apk/release/app-release.apk ]; then
+          if [ "${{ steps.signing.outputs.ready }}" = "true" ] && [ -f app/build/outputs/apk/release/app-release.apk ]; then
             cp app/build/outputs/apk/release/app-release.apk "${RUNNER_TEMP}/JiCalc-release.apk"
             ASSETS+=("${RUNNER_TEMP}/JiCalc-release.apk")
           fi
-          if [ -f app/build/outputs/bundle/release/app-release.aab ]; then
+          if [ "${{ steps.signing.outputs.ready }}" = "true" ] && [ -f app/build/outputs/bundle/release/app-release.aab ]; then
             cp app/build/outputs/bundle/release/app-release.aab "${RUNNER_TEMP}/JiCalc-release.aab"
             ASSETS+=("${RUNNER_TEMP}/JiCalc-release.aab")
           fi
@@ -184,6 +188,9 @@ jobs:
               echo "- **Release APK**: 已生成正式签名包（\`JiCalc-release-apk\` / Release \`ci-latest\`）"
               echo "- **Play AAB**: 已生成正式签名包（\`JiCalc-release-aab\` / Release \`ci-latest\`）"
             else
-              echo "- **Release APK / Play AAB**: 未配置正式签名 Secrets，已跳过（配置 \`UPLOAD_KEYSTORE_BASE64\`、\`STORE_PASSWORD\`、\`KEY_PASSWORD\`，可选 \`KEY_ALIAS\` 默认 \`upload\`）"
+              if [ -f app/build/outputs/apk/release/app-release-unsigned.apk ]; then
+                echo "- **Release R8 校验**: 已通过未签名 Release 构建（R8 混淆与资源裁剪正常）"
+              fi
+              echo "- **Release APK / Play AAB**: 未配置正式签名 Secrets，已跳过签名打包（配置 \`UPLOAD_KEYSTORE_BASE64\`、\`STORE_PASSWORD\`、\`KEY_PASSWORD\`，可选 \`KEY_ALIAS\` 默认 \`upload\`）"
             fi
           } >> "$GITHUB_STEP_SUMMARY"

@@ -176,7 +176,10 @@ class AxiomViewModel(application: Application) : AndroidViewModel(application) {
                     .mapNotNull { u ->
                         runCatching {
                             val bd = java.math.BigDecimal(u.factorStr)
-                            val exp = kotlin.math.log10(bd.toDouble()).toInt()
+                            if (bd.signum() <= 0) return@mapNotNull null
+                            val stripped = bd.stripTrailingZeros()
+                            val exp = stripped.precision() - stripped.scale() - 1
+                            if (exp !in -1000..1000) return@mapNotNull null
                             u.symbol to exp
                         }.getOrNull()
                     }.toMap()
@@ -227,6 +230,8 @@ class AxiomViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun clearAll() {
+        evalJob?.cancel()
+        _isEvaluating.value = false
         _expression.value = ""
         _calcResult.value = null
         _livePreview.value = null
@@ -246,8 +251,7 @@ class AxiomViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun parseAssignment(raw: String): Pair<String, String>? {
-        val m = Regex("""^([a-zA-Z\u4e00-\u9fa5][a-zA-Z0-9_\u4e00-\u9fa5]{0,15})\s*=\s*([^=>].*)$""").matchEntire(raw.trim())
-            ?: return null
+        val m = ASSIGNMENT_REGEX.matchEntire(raw.trim()) ?: return null
         return m.groupValues[1].trim() to m.groupValues[2].trim()
     }
 
@@ -378,21 +382,33 @@ class AxiomViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             _confirmedAmbiguities.value = _confirmedAmbiguities.value + type
+            evalJob?.cancel()
             // Re-evaluate immediately with the confirmed interpretation
             val expr = _expression.value.trim()
             if (expr.isNotEmpty()) {
                 val preset = effectivePreset()
-                _pendingAmbiguities.value = AmbiguityDetector.detect(expr, preset, _confirmedAmbiguities.value)
+                val assignment = parseAssignment(expr)
+                val targetExpr = assignment?.second ?: expr
+                val vars = activeVariablesMap()
+                val confirmed = _confirmedAmbiguities.value
+                _pendingAmbiguities.value = AmbiguityDetector.detect(targetExpr, preset, confirmed)
                 val res = ExpressionEngine.evaluate(
-                    rawInput = expr,
+                    rawInput = targetExpr,
                     preset = preset,
                     customUnits = customUnitDefs.value,
-                    confirmedAmbiguities = _confirmedAmbiguities.value,
+                    variables = vars,
+                    confirmedAmbiguities = confirmed,
                 )
                 _calcResult.value = res
                 _livePreview.value = (res as? EvaluationResult.Success)?.let { "= ${it.formatted.primaryText}" }
-                if (res is EvaluationResult.Success && _pendingAmbiguities.value.isEmpty()) {
-                    repository.saveHistory(expr, res, "主计算器")
+                if (res is EvaluationResult.Success) {
+                    _lastAnsQuantity.value = res.quantity
+                    if (assignment != null) {
+                        _sessionVariables.value = _sessionVariables.value + (assignment.first to res.quantity)
+                    }
+                    if (_pendingAmbiguities.value.isEmpty()) {
+                        repository.saveHistory(expr, res, "主计算器")
+                    }
                 }
             }
         }
@@ -482,4 +498,8 @@ class AxiomViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteCustomUnit(id: Long) = viewModelScope.launch { repository.deleteCustomUnit(id) }
+
+    companion object {
+        private val ASSIGNMENT_REGEX = Regex("""^([a-zA-Z\u4e00-\u9fa5][a-zA-Z0-9_\u4e00-\u9fa5]{0,15})\s*=\s*([^=>].*)$""")
+    }
 }
