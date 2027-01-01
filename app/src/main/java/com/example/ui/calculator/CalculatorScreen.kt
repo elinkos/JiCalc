@@ -1014,7 +1014,7 @@ private fun BasicKeypad(
                 ")" to ")",
                 "^" to "^",
                 "√" to "sqrt(",
-                if (hasAns) "Ans" else "π" to if (hasAns) "Ans" else "pi",
+                if (hasAns) ("Ans" to "Ans") else ("π" to "pi"),
             )
             quickTokens.forEach { (label, token) ->
                 Surface(
