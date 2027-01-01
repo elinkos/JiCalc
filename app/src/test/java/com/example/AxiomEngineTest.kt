@@ -180,6 +180,22 @@ class AxiomEngineTest {
     }
 
     @Test
+    fun `expression engine records ordered calculation and parsing steps`() {
+        val arith = ExpressionEngine.evaluate("2 + 3 * 4") as EvaluationResult.Success
+        assertEquals("14", arith.formatted.primaryText)
+        assertTrue(arith.steps.size >= 2)
+        assertTrue(arith.steps[0].detail.contains("3 × 4 = 12"))
+        assertTrue(arith.steps[1].detail.contains("2 + 12 = 14"))
+
+        val nlConv = ExpressionEngine.evaluate("3公斤加200克等于多少磅") as EvaluationResult.Success
+        assertTrue(nlConv.steps.any { it.description.contains("解析") })
+        assertTrue(nlConv.steps.any { it.description.contains("单位换算") })
+
+        val trig = ExpressionEngine.evaluate("sin(30)", CalcPresetConfig(angleMode = AngleMode.DEG)) as EvaluationResult.Success
+        assertTrue(trig.steps.any { it.description.contains("sin") && it.detail.contains("30°") })
+    }
+
+    @Test
     fun `big number mixed with normal and small decimals preserves exactness and warns on absorption`() {
         // Exact Rational keeps (10^100 + 1) - 10^100 = 1 without float/50-digit loss!
         val cancel = ExpressionEngine.evaluate("(10^100 + 1) - 10^100") as EvaluationResult.Success

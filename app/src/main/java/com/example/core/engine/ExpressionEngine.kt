@@ -89,14 +89,25 @@ object ExpressionEngine {
 
         val steps = mutableListOf<CalculationStep>()
         return try {
+            if (normalized != exprPart || targetUnitToken != null) {
+                val targetNote = if (targetUnitToken != null) " → 目标单位: $targetUnitToken" else ""
+                recordStep(
+                    steps,
+                    "解析表达式",
+                    "$trimmed → $normalized$targetNote"
+                )
+            }
             val qty = parseAndConvert(normalized, targetUnitToken, preset, customUnits, variables, steps)
             val formatted = NumberFormatter.format(qty, preset)
             if (formatted.exceededJiLimit) {
-                steps += CalculationStep(
-                    steps.size + 1,
+                recordStep(
+                    steps,
                     "大数精度保护",
                     "数值 ≥ 10⁴⁸ (极)，未截断，以精确科学计数法输出"
                 )
+            }
+            if (steps.isEmpty()) {
+                recordStep(steps, "直接求值", "${formatStepQuantity(qty, preset.mathContext)} = ${formatted.primaryText}")
             }
 
             EvaluationResult.Success(
@@ -153,15 +164,43 @@ object ExpressionEngine {
                     "未找到目标单位 “$targetUnitToken”",
                     suggestion = "可在单位注册表中查看支持的标准/传统/自定义单位"
                 )
+            val beforeText = formatStepQuantity(qty, preset.mathContext)
             val converted = qty.convertTo(targetUnit, preset.mathContext)
-            steps += CalculationStep(
-                steps.size + 1,
+            val afterText = formatStepQuantity(converted, preset.mathContext)
+            recordStep(
+                steps,
                 "单位换算 → ${targetUnit.nameZh} (${targetUnit.symbol})",
-                "来源说明: ${targetUnit.sourceNote}"
+                "$beforeText = $afterText"
             )
             qty = converted
         }
         return qty
+    }
+
+    private const val MAX_RECORDED_STEPS = 40
+
+    private fun recordStep(steps: MutableList<CalculationStep>, description: String, detail: String) {
+        if (steps.size < MAX_RECORDED_STEPS) {
+            steps += CalculationStep(steps.size + 1, description, detail)
+        }
+    }
+
+    private fun formatStepQuantity(q: Quantity, mc: MathContext): String {
+        val v = q.displayValue(mc)
+        val numStr = formatStepNumber(v)
+        val unit = q.displayUnit?.symbol
+        return if (!unit.isNullOrBlank()) "$numStr $unit" else numStr
+    }
+
+    private fun formatStepNumber(bd: BigDecimal): String {
+        val s = if (bd.compareTo(BigDecimal.ZERO) == 0) "0" else bd.stripTrailingZeros().toPlainString()
+        return if (s.length <= 18) s else {
+            val clean = bd.stripTrailingZeros()
+            val exp = clean.precision() - clean.scale() - 1
+            val mantissa = clean.movePointLeft(exp).toPlainString()
+            val shortM = if (mantissa.length > 8) mantissa.take(8) else mantissa
+            "${shortM}×10^$exp"
+        }
     }
 
     fun evaluateReal(
@@ -321,7 +360,12 @@ object ExpressionEngine {
                 if (op != "+" && op != "-") break
                 consume()
                 val right = parseMulDiv()
+                val leftStr = formatStepQuantity(left, mc)
+                val rightStr = formatStepQuantity(right, mc)
                 left = if (op == "+") left.add(right, mc) else left.subtract(right, mc)
+                val desc = if (op == "+") "加法计算" else "减法计算"
+                val sym = if (op == "+") "+" else "−"
+                recordStep(steps, desc, "$leftStr $sym $rightStr = ${formatStepQuantity(left, mc)}")
             }
             return left
         }
@@ -342,6 +386,8 @@ object ExpressionEngine {
                     else -> break
                 }
                 val right = parseImplicitMul()
+                val leftStr = formatStepQuantity(left, mc)
+                val rightStr = formatStepQuantity(right, mc)
                 left = when (op) {
                     "*" -> left.multiply(right, mc)
                     "/" -> left.divide(right, mc)
@@ -354,6 +400,12 @@ object ExpressionEngine {
                     }
                     else -> left
                 }
+                val (desc, sym) = when (op) {
+                    "*" -> "乘法计算" to "×"
+                    "/" -> "除法计算" to "÷"
+                    else -> "取模运算" to "mod"
+                }
+                recordStep(steps, desc, "$leftStr $sym $rightStr = ${formatStepQuantity(left, mc)}")
             }
             return left
         }
@@ -363,7 +415,16 @@ object ExpressionEngine {
             while (peek() is Token.ImplicitMul) {
                 consume()
                 val right = parseUnary()
+                val leftStr = formatStepQuantity(left, mc)
+                val rightStr = formatStepQuantity(right, mc)
+                val rUnit = right.displayUnit
+                val isSimpleUnitAttach = rUnit != null &&
+                    rUnit.fromBase(right.baseValue, mc).compareTo(BigDecimal.ONE) == 0 &&
+                    left.dimension.isDimensionless
                 left = left.multiply(right, mc)
+                if (!isSimpleUnitAttach) {
+                    recordStep(steps, "隐式乘法", "$leftStr × $rightStr = ${formatStepQuantity(left, mc)}")
+                }
             }
             return left
         }
@@ -417,7 +478,13 @@ object ExpressionEngine {
                     }
                 }
                 val approx = base.isApproximate || expQty.isApproximate || (newRational == null)
-                return Quantity(resultVal, newDim, newRational, isApproximate = approx, isGameScaled = base.isGameScaled)
+                val out = Quantity(resultVal, newDim, newRational, isApproximate = approx, isGameScaled = base.isGameScaled)
+                recordStep(
+                    steps,
+                    "幂运算",
+                    "${formatStepQuantity(base, mc)} ^ ${formatStepQuantity(expQty, mc)} = ${formatStepQuantity(out, mc)}"
+                )
+                return out
             }
             return base
         }
@@ -438,17 +505,19 @@ object ExpressionEngine {
                     var fact = BigInteger.ONE
                     for (k in 2..n) fact = fact.multiply(BigInteger.valueOf(k.toLong()))
                     q = Quantity(BigDecimal(fact), rational = Rational(fact, BigInteger.ONE))
-                    steps += CalculationStep(steps.size + 1, "计算阶乘 $n!", "$n! = $fact")
+                    recordStep(steps, "阶乘计算", "$n! = ${formatStepNumber(BigDecimal(fact))}")
                 } else if (next is Token.Op && next.sym == "%" &&
                     (tokens.getOrNull(pos + 1) == null || tokens.getOrNull(pos + 1) is Token.Op || tokens.getOrNull(pos + 1) is Token.RParen)
                 ) {
                     consume()
+                    val before = formatStepQuantity(q, mc)
                     val hundred = Rational(BigInteger.valueOf(100), BigInteger.ONE)
                     val newRat = q.rational?.div(hundred)
                     q = q.copy(
                         baseValue = newRat?.toBigDecimal(mc) ?: q.baseValue.divide(BigDecimal(100), mc),
                         rational = newRat
                     )
+                    recordStep(steps, "百分号换算", "$before% = ${formatStepQuantity(q, mc)}")
                 } else break
             }
             return q
@@ -567,7 +636,7 @@ object ExpressionEngine {
             }
 
             val lower = name.lowercase()
-            return when (lower) {
+            val result = when (lower) {
                 "sqrt" -> {
                     requireArgCount(1)
                     val a = args[0]
@@ -711,6 +780,10 @@ object ExpressionEngine {
                 }
                 else -> throw CalcException("未知函数 “$name”", suggestion = "支持: sin, cos, tan, ln, log10, log2, sqrt, cbrt, abs, nCr, nPr, gcd, lcm")
             }
+            val argsText = args.joinToString(", ") { formatStepQuantity(it, mc) }
+            val angleTag = if (lower in setOf("sin", "cos", "tan") && preset.angleMode == AngleMode.DEG) "°" else ""
+            recordStep(steps, "函数计算 $name", "$name($argsText$angleTag) = ${formatStepQuantity(result, mc)}")
+            return result
         }
 
         private fun binomial(n: Int, r: Int): BigInteger {
