@@ -577,11 +577,13 @@ object ExpressionEngine {
                 val rat = if (unit.offsetToBase.compareTo(BigDecimal.ZERO) == 0) {
                     Rational.fromBigDecimal(unit.factorToBase)
                 } else null
-                steps += CalculationStep(
-                    steps.size + 1,
-                    "识别单位/记数: ${unit.nameZh} (${unit.symbol})",
-                    "${unit.sourceNote}"
-                )
+                val siSym = unit.dimension.defaultSiSymbol()
+                val unitDetail = if (unit.dimension.isDimensionless) {
+                    "1 ${unit.symbol} = ${formatStepNumber(unit.factorToBase)}"
+                } else {
+                    "1 ${unit.symbol} = ${formatStepNumber(baseVal)} $siSym".trim()
+                }
+                recordStep(steps, "单位 ${unit.nameZh}", unitDetail)
                 return Quantity(
                     baseValue = baseVal,
                     dimension = unit.dimension,

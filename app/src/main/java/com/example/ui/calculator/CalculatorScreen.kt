@@ -2,7 +2,8 @@ package com.example.ui.calculator
 
 import android.content.ClipData
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -48,7 +49,6 @@ private enum class KeypadTab(val label: String) {
     UNITS_CN("万进/单位"),
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CalculatorScreen(
     viewModel: AxiomViewModel,
@@ -66,144 +66,143 @@ fun CalculatorScreen(
     val sessionVars by viewModel.sessionVariables.collectAsState()
 
     var keypadTab by remember { mutableStateOf(KeypadTab.BASIC) }
+    var keypadExpanded by remember { mutableStateOf(true) }
     var showPresetsSheet by remember { mutableStateOf(false) }
     var showHistorySheet by remember { mutableStateOf(false) }
     var showSteps by remember { mutableStateOf(true) }
+    var showPresetFooter by remember { mutableStateOf(false) }
     var showFullDigitsDialog by remember { mutableStateOf<String?>(null) }
 
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
 
-    Scaffold(
+    Surface(
         modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
-                ),
-                title = {
-                    Column {
-                        Text(
-                            stringResource(R.string.app_name),
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
-                        )
-                        Text(
-                            stringResource(R.string.app_subtitle),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                },
-                actions = {
-                    IconButton(
-                        onClick = { showHistorySheet = true },
-                        modifier = Modifier.testTag("history_button")
-                    ) {
-                        Icon(Icons.Default.History, contentDescription = "历史与审计")
-                    }
-                    IconButton(
-                        onClick = { showPresetsSheet = true },
-                        modifier = Modifier.testTag("presets_button")
-                    ) {
-                        Icon(Icons.Default.Tune, contentDescription = "单位制与精度预设")
-                    }
-                    FilledTonalButton(
-                        onClick = { viewModel.navigateTo(WorkspaceDestination.HUB) },
-                        modifier = Modifier
-                            .padding(end = 8.dp)
-                            .testTag("open_workspaces_button"),
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                    ) {
-                        Icon(Icons.Default.Apps, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text("工作区", style = MaterialTheme.typography.labelLarge)
-                    }
-                }
-            )
-        }
-    ) { innerPadding ->
+        color = MaterialTheme.colorScheme.background
+    ) {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = 12.dp)
+                .statusBarsPadding()
+                .padding(horizontal = 10.dp)
         ) {
             val isWide = maxWidth >= 680.dp
 
             @Composable
             fun DisplayAndResultPane(paneModifier: Modifier) {
                 Column(modifier = paneModifier) {
-                    // 1. Compact active preset status pill
-                    Surface(
-                        onClick = { showPresetsSheet = true },
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                    // Single compact header row (~48dp total, merges title + status pill + actions!)
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .testTag("preset_status_banner")
+                            .height(48.dp)
+                            .padding(horizontal = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
                         ) {
                             Text(
-                                text = "${preset.zhaoDefinition.label} · ${preset.activeGamePresetSummary()} · ${preset.angleMode.label}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
+                                stringResource(R.string.app_name),
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 19.sp
+                                ),
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 1
                             )
-                            Spacer(Modifier.width(8.dp))
                             Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer
+                                onClick = { showPresetsSheet = true },
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
+                                modifier = Modifier.testTag("preset_status_banner")
                             ) {
                                 Text(
-                                    "${preset.precisionDigits}位精度",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    text = "${preset.precisionDigits}位 · ${preset.angleMode.label}",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                                 )
+                            }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = { showHistorySheet = true },
+                                modifier = Modifier.size(36.dp).testTag("history_button")
+                            ) {
+                                Icon(Icons.Default.History, contentDescription = "历史与审计", modifier = Modifier.size(20.dp))
+                            }
+                            IconButton(
+                                onClick = { showPresetsSheet = true },
+                                modifier = Modifier.size(36.dp).testTag("presets_button")
+                            ) {
+                                Icon(Icons.Default.Tune, contentDescription = "单位制与精度预设", modifier = Modifier.size(20.dp))
+                            }
+                            Spacer(Modifier.width(2.dp))
+                            Surface(
+                                onClick = { viewModel.navigateTo(WorkspaceDestination.HUB) },
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                modifier = Modifier.testTag("open_workspaces_button")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.Apps,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(15.dp),
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                    Text(
+                                        "工作区",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                }
                             }
                         }
                     }
 
-                    // 2. Scrollable display, result & step-by-step solving area
+                    // Main spacious scrollable workspace
                     Column(
                         modifier = Modifier
                             .weight(1f)
                             .verticalScroll(rememberScrollState())
-                            .padding(vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .padding(top = 4.dp, bottom = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        // Sleek borderless calculator input card
+                        // Unified Expression + Result Sheet (one cohesive card instead of two stacked boxes!)
                         Surface(
-                            shape = RoundedCornerShape(18.dp),
+                            shape = RoundedCornerShape(20.dp),
                             color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
-                            modifier = Modifier.fillMaxWidth()
+                            tonalElevation = 1.dp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("result_card")
                         ) {
-                            Column(modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
+                            Column(modifier = Modifier.padding(bottom = 10.dp)) {
+                                // Expression input row
                                 TextField(
                                     value = expression,
                                     onValueChange = { viewModel.updateExpression(it) },
                                     placeholder = {
                                         Text(
-                                            "输入算式、自然语言换算或变量 (如 r = 5 cm)",
+                                            "输入算式或自然语言 (如 3公斤加200克等于多少磅)",
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                                         )
                                     },
-                                    textStyle = MaterialTheme.typography.headlineMedium.copy(
+                                    textStyle = MaterialTheme.typography.titleLarge.copy(
                                         fontFamily = JetBrainsMonoFamily,
-                                        fontSize = 21.sp,
-                                        lineHeight = 28.sp,
+                                        fontSize = if (expression.length > 26) 17.sp else 20.sp,
+                                        lineHeight = 25.sp,
                                         fontWeight = FontWeight.Medium,
                                         color = MaterialTheme.colorScheme.onSurface
                                     ),
@@ -231,24 +230,27 @@ fun CalculatorScreen(
                                                         }
                                                     }
                                                 },
-                                                modifier = Modifier.size(36.dp)
+                                                modifier = Modifier.size(34.dp)
                                             ) {
                                                 Icon(
                                                     Icons.Default.ContentPaste,
                                                     contentDescription = "粘贴并解析",
-                                                    modifier = Modifier.size(18.dp),
+                                                    modifier = Modifier.size(17.dp),
                                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
                                             if (expression.isNotEmpty()) {
                                                 IconButton(
-                                                    onClick = { viewModel.clearAll() },
-                                                    modifier = Modifier.size(36.dp)
+                                                    onClick = {
+                                                        viewModel.clearAll()
+                                                        keypadExpanded = true
+                                                    },
+                                                    modifier = Modifier.size(34.dp)
                                                 ) {
                                                     Icon(
                                                         Icons.Default.Clear,
                                                         contentDescription = "清空",
-                                                        modifier = Modifier.size(18.dp),
+                                                        modifier = Modifier.size(17.dp),
                                                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                                                     )
                                                 }
@@ -267,26 +269,233 @@ fun CalculatorScreen(
                                     LinearProgressIndicator(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 10.dp)
+                                            .padding(horizontal = 14.dp)
                                             .height(2.dp)
                                     )
                                 }
 
-                                if (livePreview != null && result == null) {
-                                    Text(
-                                        text = livePreview ?: "",
-                                        style = MaterialTheme.typography.titleLarge.copy(
-                                            fontFamily = JetBrainsMonoFamily,
-                                            fontWeight = FontWeight.SemiBold
-                                        ),
-                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                        textAlign = TextAlign.End,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(start = 12.dp, end = 14.dp, bottom = 10.dp)
-                                    )
+                                // Live preview or final result inside the SAME card
+                                when (val res = result) {
+                                    is EvaluationResult.Success -> {
+                                        HorizontalDivider(
+                                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f),
+                                            modifier = Modifier.padding(horizontal = 14.dp)
+                                        )
+                                        Spacer(Modifier.height(8.dp))
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 14.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            val isApprox = res.quantity.isApproximate
+                                            val badgeBg = if (isApprox) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.tertiaryContainer
+                                            val badgeFg = if (isApprox) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onTertiaryContainer
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Surface(shape = RoundedCornerShape(6.dp), color = badgeBg) {
+                                                    Text(
+                                                        if (isApprox) "近似" else "精确",
+                                                        style = MaterialTheme.typography.labelSmall.copy(
+                                                            fontWeight = FontWeight.Bold,
+                                                            fontSize = 10.5.sp
+                                                        ),
+                                                        color = badgeFg,
+                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                    )
+                                                }
+                                                if (!res.quantity.dimension.isDimensionless) {
+                                                    Text(
+                                                        res.quantity.dimension.readableName(),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                if (res.formatted.exactRawText.length > 36) {
+                                                    Text(
+                                                        "完整(${res.formatted.exactRawText.length})",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier
+                                                            .clip(RoundedCornerShape(6.dp))
+                                                            .clickable { showFullDigitsDialog = res.formatted.exactRawText }
+                                                            .padding(horizontal = 6.dp, vertical = 3.dp)
+                                                    )
+                                                }
+                                                IconButton(
+                                                    onClick = {
+                                                        scope.launch {
+                                                            clipboard.setClipEntry(
+                                                                ClipEntry(ClipData.newPlainText("JiCalc", res.formatted.primaryText))
+                                                            )
+                                                        }
+                                                    },
+                                                    modifier = Modifier.size(32.dp)
+                                                ) {
+                                                    Icon(
+                                                        Icons.Default.ContentCopy,
+                                                        contentDescription = "复制结果",
+                                                        modifier = Modifier.size(16.dp),
+                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
+                                        }
+
+                                        val primaryLen = res.formatted.primaryText.length
+                                        val dynamicFontSize = when {
+                                            primaryLen <= 12 -> 34.sp
+                                            primaryLen <= 20 -> 26.sp
+                                            else -> 20.sp
+                                        }
+                                        SelectionContainer {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .horizontalScroll(rememberScrollState())
+                                                    .padding(horizontal = 14.dp, vertical = 2.dp),
+                                                contentAlignment = Alignment.CenterEnd
+                                            ) {
+                                                Text(
+                                                    text = res.formatted.primaryText,
+                                                    style = MaterialTheme.typography.displayMedium.copy(
+                                                        fontFamily = JetBrainsMonoFamily,
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontSize = dynamicFontSize,
+                                                        lineHeight = (dynamicFontSize.value + 4).sp
+                                                    ),
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    maxLines = 1,
+                                                    modifier = Modifier.testTag("result_primary_text")
+                                                )
+                                            }
+                                        }
+
+                                        // Horizontal scrollable alternate-format pills (saves ~100dp of vertical space!)
+                                        val metaItems = buildList {
+                                            res.formatted.fractionText?.let { add("分数 $it") }
+                                            res.formatted.traditionalChineseText?.let { add("万进 $it") }
+                                            res.formatted.gameSuffixText?.let { add("游戏 $it") }
+                                            if (res.formatted.exactRawText != res.formatted.primaryText) {
+                                                val short = if (res.formatted.exactRawText.length > 26) {
+                                                    res.formatted.exactRawText.take(26) + "…"
+                                                } else res.formatted.exactRawText
+                                                add("展开 $short")
+                                            }
+                                            add("科学 ${res.formatted.scientificText}")
+                                        }
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .horizontalScroll(rememberScrollState())
+                                                .padding(horizontal = 14.dp, vertical = 4.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            metaItems.forEach { chipText ->
+                                                Surface(
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                                                ) {
+                                                    SelectionContainer {
+                                                        Text(
+                                                            chipText,
+                                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                                fontFamily = JetBrainsMonoFamily,
+                                                                fontSize = 11.sp
+                                                            ),
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            maxLines = 1,
+                                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        if (res.formatted.exceededJiLimit) {
+                                            LimitWarningStrip("已超出“极”(10⁴⁸)，按科学计数精确展示")
+                                        }
+                                        if (res.formatted.belowMoLimit) {
+                                            LimitWarningStrip("已小于“漠”(10⁻¹²)，按科学计数精确展示")
+                                        }
+                                    }
+                                    is EvaluationResult.Error -> Unit
+                                    null -> {
+                                        if (livePreview != null) {
+                                            Text(
+                                                text = livePreview ?: "",
+                                                style = MaterialTheme.typography.headlineMedium.copy(
+                                                    fontFamily = JetBrainsMonoFamily,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    fontSize = 24.sp
+                                                ),
+                                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.78f),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                textAlign = TextAlign.End,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 16.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Compact error strip if evaluation failed
+                        val errRes = result as? EvaluationResult.Error
+                        if (errRes != null) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.errorContainer,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("error_card")
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            Icons.Default.ErrorOutline,
+                                            contentDescription = "计算错误",
+                                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            errRes.message,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.onErrorContainer
+                                        )
+                                    }
+                                    errRes.suggestion?.let {
+                                        Text(
+                                            it,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.9f)
+                                        )
+                                    }
+                                    errRes.autoFixExpression?.let { fixed ->
+                                        Button(
+                                            onClick = {
+                                                viewModel.updateExpression(fixed)
+                                                viewModel.submitEvaluation()
+                                            },
+                                            shape = RoundedCornerShape(10.dp),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                            modifier = Modifier.height(34.dp)
+                                        ) {
+                                            Text("一键修正: $fixed", style = MaterialTheme.typography.labelSmall)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -299,33 +508,12 @@ fun CalculatorScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 if (lastAns != null) {
-                                    AssistChip(
-                                        onClick = { viewModel.appendToken("Ans") },
-                                        label = {
-                                            Text(
-                                                "Ans",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                        }
-                                    )
+                                    CompactVarChip("Ans", MaterialTheme.colorScheme.primary) { viewModel.appendToken("Ans") }
                                 }
                                 sessionVars.keys.forEach { varName ->
-                                    AssistChip(
-                                        onClick = { viewModel.appendToken(varName) },
-                                        label = {
-                                            Text(
-                                                varName,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.secondary
-                                            )
-                                        }
-                                    )
+                                    CompactVarChip(varName, MaterialTheme.colorScheme.secondary) { viewModel.appendToken(varName) }
                                 }
-                                AssistChip(
-                                    onClick = { viewModel.clearSessionVariables() },
-                                    label = { Text("清除变量", style = MaterialTheme.typography.labelSmall) }
-                                )
+                                CompactVarChip("清除变量", MaterialTheme.colorScheme.onSurfaceVariant) { viewModel.clearSessionVariables() }
                             }
                         }
 
@@ -339,43 +527,48 @@ fun CalculatorScreen(
                                     .testTag("ambiguity_card_${amb.type.name}")
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(14.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Icon(
                                             Icons.Default.WarningAmber,
                                             contentDescription = "歧义确认",
                                             tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                            modifier = Modifier.size(18.dp)
+                                            modifier = Modifier.size(16.dp)
                                         )
-                                        Spacer(Modifier.width(8.dp))
+                                        Spacer(Modifier.width(6.dp))
                                         Text(
                                             amb.title,
-                                            style = MaterialTheme.typography.titleMedium,
+                                            style = MaterialTheme.typography.labelLarge,
                                             color = MaterialTheme.colorScheme.onSecondaryContainer
                                         )
                                     }
                                     Text(
                                         amb.explanation,
-                                        style = MaterialTheme.typography.bodyMedium,
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
                                         color = MaterialTheme.colorScheme.onSecondaryContainer
                                     )
-                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        amb.options.forEach { opt ->
-                                            OutlinedButton(
-                                                onClick = { viewModel.resolveAmbiguity(amb.type, opt.id) },
-                                                shape = RoundedCornerShape(12.dp),
-                                                modifier = Modifier.fillMaxWidth()
+                                    amb.options.forEach { opt ->
+                                        Surface(
+                                            onClick = { viewModel.resolveAmbiguity(amb.type, opt.id) },
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
                                             ) {
-                                                Column(modifier = Modifier.fillMaxWidth()) {
-                                                    Text(opt.label, fontWeight = FontWeight.SemiBold)
-                                                    Text(
-                                                        opt.detail,
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                    )
-                                                }
+                                                Text(opt.label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                                                Text(
+                                                    opt.detail,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
                                             }
                                         }
                                     }
@@ -383,80 +576,26 @@ fun CalculatorScreen(
                             }
                         }
 
-                        // Result + Always-accessible Step-by-Step Solving Timeline
-                        when (val res = result) {
-                            is EvaluationResult.Success -> {
-                                ResultAndStepsSection(
-                                    res = res,
-                                    showSteps = showSteps,
-                                    onToggleSteps = { showSteps = !showSteps },
-                                    onCopy = {
-                                        scope.launch {
-                                            clipboard.setClipEntry(
-                                                ClipEntry(ClipData.newPlainText("JiCalc", res.formatted.primaryText))
-                                            )
-                                        }
-                                    },
-                                    onShowFullDigits = { showFullDigitsDialog = res.formatted.exactRawText }
-                                )
-                            }
-                            is EvaluationResult.Error -> {
-                                Surface(
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = MaterialTheme.colorScheme.errorContainer,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("error_card")
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(14.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(
-                                                Icons.Default.ErrorOutline,
-                                                contentDescription = "计算错误",
-                                                tint = MaterialTheme.colorScheme.onErrorContainer,
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                            Spacer(Modifier.width(8.dp))
-                                            Text(
-                                                res.message,
-                                                style = MaterialTheme.typography.titleMedium,
-                                                color = MaterialTheme.colorScheme.onErrorContainer
-                                            )
-                                        }
-                                        res.suggestion?.let {
-                                            Text(
-                                                it,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.9f)
-                                            )
-                                        }
-                                        res.autoFixExpression?.let { fixed ->
-                                            Button(
-                                                onClick = {
-                                                    viewModel.updateExpression(fixed)
-                                                    viewModel.submitEvaluation()
-                                                },
-                                                shape = RoundedCornerShape(12.dp)
-                                            ) {
-                                                Text("一键修正为: $fixed")
-                                            }
-                                        }
-                                    }
+                        // Compact, scannable Step-by-Step Solving Panel (NO nested wireframe boxes!)
+                        val okRes = result as? EvaluationResult.Success
+                        if (okRes != null) {
+                            StepsListPanel(
+                                res = okRes,
+                                showSteps = showSteps,
+                                showPresetFooter = showPresetFooter,
+                                isKeypadExpanded = keypadExpanded,
+                                onToggleSteps = { showSteps = !showSteps },
+                                onTogglePresetFooter = { showPresetFooter = !showPresetFooter },
+                                onToggleFullView = { keypadExpanded = !keypadExpanded }
+                            )
+                        } else if (expression.isBlank() && ambiguities.isEmpty()) {
+                            QuickExamplesWelcome(
+                                onPick = { sample ->
+                                    viewModel.updateExpression(sample)
+                                    viewModel.submitEvaluation()
+                                    if (!isWide) keypadExpanded = false
                                 }
-                            }
-                            null -> {
-                                if (expression.isBlank() && ambiguities.isEmpty()) {
-                                    QuickExamplesWelcome(
-                                        onPick = { sample ->
-                                            viewModel.updateExpression(sample)
-                                            viewModel.submitEvaluation()
-                                        }
-                                    )
-                                }
-                            }
+                            )
                         }
                     }
                 }
@@ -466,32 +605,107 @@ fun CalculatorScreen(
             fun KeypadPane(paneModifier: Modifier) {
                 Column(
                     modifier = paneModifier,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    // Clean centered segmented tab switcher
-                    SegmentedKeypadTabs(
-                        selected = keypadTab,
-                        onSelect = { keypadTab = it }
-                    )
+                    if (!isWide && !keypadExpanded) {
+                        // Slim docked bar when keypad is collapsed (~85%+ of screen is now display & steps!)
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 2.dp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 2.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Button(
+                                    onClick = { keypadExpanded = true },
+                                    shape = RoundedCornerShape(12.dp),
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(40.dp)
+                                        .testTag("expand_keypad_button")
+                                ) {
+                                    Icon(Icons.Default.Keyboard, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("展开键盘继续计算", style = MaterialTheme.typography.labelLarge)
+                                }
+                                FilledTonalIconButton(
+                                    onClick = {
+                                        viewModel.clearAll()
+                                        keypadExpanded = true
+                                    },
+                                    modifier = Modifier.size(40.dp)
+                                ) {
+                                    Icon(Icons.Default.Add, contentDescription = "新建计算", modifier = Modifier.size(20.dp))
+                                }
+                            }
+                        }
+                    } else {
+                        // Compact tab bar + one-tap collapse button
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            SegmentedKeypadTabs(
+                                selected = keypadTab,
+                                onSelect = { keypadTab = it },
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (!isWide) {
+                                Surface(
+                                    onClick = { keypadExpanded = false },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .testTag("collapse_keypad_button")
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            Icons.Default.KeyboardArrowDown,
+                                            contentDescription = "收起键盘查看完整过程",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
 
-                    when (keypadTab) {
-                        KeypadTab.BASIC -> BasicKeypad(
-                            hasAns = lastAns != null,
-                            onKey = { viewModel.appendToken(it) },
-                            onBackspace = { viewModel.backspace() },
-                            onClear = { viewModel.clearAll() },
-                            onEquals = { viewModel.submitEvaluation() }
-                        )
-                        KeypadTab.SCIENTIFIC -> ScientificKeypad(
-                            onKey = { viewModel.appendToken(it) },
-                            onBackspace = { viewModel.backspace() },
-                            onEquals = { viewModel.submitEvaluation() }
-                        )
-                        KeypadTab.UNITS_CN -> UnitsChineseKeypad(
-                            onKey = { viewModel.appendToken(it) },
-                            onBackspace = { viewModel.backspace() },
-                            onEquals = { viewModel.submitEvaluation() }
-                        )
+                        AnimatedVisibility(
+                            visible = isWide || keypadExpanded,
+                            enter = expandVertically(),
+                            exit = shrinkVertically()
+                        ) {
+                            when (keypadTab) {
+                                KeypadTab.BASIC -> BasicKeypad(
+                                    hasAns = lastAns != null,
+                                    onKey = { viewModel.appendToken(it) },
+                                    onBackspace = { viewModel.backspace() },
+                                    onClear = { viewModel.clearAll() },
+                                    onEquals = { viewModel.submitEvaluation() }
+                                )
+                                KeypadTab.SCIENTIFIC -> ScientificKeypad(
+                                    onKey = { viewModel.appendToken(it) },
+                                    onBackspace = { viewModel.backspace() },
+                                    onEquals = { viewModel.submitEvaluation() }
+                                )
+                                KeypadTab.UNITS_CN -> UnitsChineseKeypad(
+                                    onKey = { viewModel.appendToken(it) },
+                                    onBackspace = { viewModel.backspace() },
+                                    onEquals = { viewModel.submitEvaluation() }
+                                )
+                            }
+                        }
                     }
                     Spacer(Modifier.navigationBarsPadding().height(4.dp))
                 }
@@ -500,7 +714,7 @@ fun CalculatorScreen(
             if (isWide) {
                 Row(
                     modifier = Modifier.fillMaxSize(),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
                     verticalAlignment = Alignment.Bottom
                 ) {
                     DisplayAndResultPane(Modifier.weight(1.15f).fillMaxHeight())
@@ -574,49 +788,85 @@ fun CalculatorScreen(
 }
 
 @Composable
+private fun CompactVarChip(label: String, tint: Color, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(8.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f)
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+            color = tint,
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+        )
+    }
+}
+
+@Composable
+private fun LimitWarningStrip(text: String) {
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        shape = RoundedCornerShape(8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 2.dp)
+    ) {
+        Text(
+            text,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+        )
+    }
+}
+
+@Composable
 private fun QuickExamplesWelcome(onPick: (String) -> Unit) {
     val examples = listOf(
-        "2 + 3 * 4" to "分步优先级",
+        "2 + 3 * 4" to "优先级步骤",
         "3公斤加200克等于多少磅" to "自然语言换算",
         "1兆 + 5000亿" to "大数歧义确认",
         "1/3 + 2/3" to "精确有理数",
         "sin(30)" to "高精度三角",
         "10^48 * 10^4" to "超“极”保护",
     )
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
-            "试试这些示例（点击直接查看结果与分步过程）",
-            style = MaterialTheme.typography.labelLarge,
+            "常用示例 · 点击直看结果与过程",
+            style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 4.dp)
         )
         examples.chunked(2).forEach { pair ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 pair.forEach { (expr, tag) ->
                     Surface(
                         onClick = { onPick(expr) },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
                         modifier = Modifier.weight(1f)
                     ) {
                         Column(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(1.dp)
                         ) {
                             Text(
                                 expr,
-                                style = MaterialTheme.typography.labelLarge.copy(fontFamily = JetBrainsMonoFamily),
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontFamily = JetBrainsMonoFamily,
+                                    fontSize = 12.5.sp
+                                ),
                                 color = MaterialTheme.colorScheme.primary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 tag,
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1
                             )
@@ -629,274 +879,157 @@ private fun QuickExamplesWelcome(onPick: (String) -> Unit) {
 }
 
 @Composable
-private fun ResultAndStepsSection(
+private fun StepsListPanel(
     res: EvaluationResult.Success,
     showSteps: Boolean,
+    showPresetFooter: Boolean,
+    isKeypadExpanded: Boolean,
     onToggleSteps: () -> Unit,
-    onCopy: () -> Unit,
-    onShowFullDigits: () -> Unit,
+    onTogglePresetFooter: () -> Unit,
+    onToggleFullView: () -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        // Primary Result Card
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("result_card")
-        ) {
-            Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("steps_card")
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val isApprox = res.quantity.isApproximate
-                    val badgeBg = if (isApprox) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.tertiaryContainer
-                    val badgeFg = if (isApprox) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onTertiaryContainer
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = badgeBg
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Icon(
-                                if (isApprox) Icons.Default.Info else Icons.Default.Verified,
-                                contentDescription = null,
-                                tint = badgeFg,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                if (isApprox) "估算 / 无理数结果" else "精确计算结果",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = badgeFg
-                            )
-                        }
-                    }
-                    IconButton(onClick = onCopy, modifier = Modifier.size(34.dp)) {
-                        Icon(
-                            Icons.Default.ContentCopy,
-                            contentDescription = "复制结果",
-                            modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
-                val primaryLen = res.formatted.primaryText.length
-                val dynamicFontSize = when {
-                    primaryLen <= 14 -> 32.sp
-                    primaryLen <= 24 -> 25.sp
-                    else -> 20.sp
-                }
-                SelectionContainer {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        contentAlignment = Alignment.CenterEnd
-                    ) {
-                        Text(
-                            text = res.formatted.primaryText,
-                            style = MaterialTheme.typography.displayMedium.copy(
-                                fontFamily = JetBrainsMonoFamily,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = dynamicFontSize,
-                                lineHeight = (dynamicFontSize.value + 6).sp
-                            ),
-                            color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1,
-                            modifier = Modifier.testTag("result_primary_text")
-                        )
-                    }
-                }
-
-                if (res.formatted.exactRawText.length > 36) {
-                    TextButton(
-                        onClick = onShowFullDigits,
-                        contentPadding = PaddingValues(0.dp),
-                        modifier = Modifier.align(Alignment.End)
-                    ) {
-                        Text("查看完整数值 (${res.formatted.exactRawText.length} 字符)")
-                    }
-                }
-
-                if (res.formatted.exceededJiLimit) {
-                    LimitWarningBanner("数值已超出传统上限“极”(10⁴⁸)，按精确科学计数法展示，未静默截断。")
-                }
-                if (res.formatted.belowMoLimit) {
-                    LimitWarningBanner("数值小于传统下限“漠”(10⁻¹²)，按精确科学计数法展示，未静默归零。")
-                }
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (res.formatted.exactRawText != res.formatted.primaryText) {
-                        ResultMetaRow("精确展开", res.formatted.exactRawText)
-                    }
-                    res.formatted.fractionText?.let { ResultMetaRow("精确分数", it) }
-                    res.formatted.traditionalChineseText?.let { ResultMetaRow("传统万进", it) }
-                    res.formatted.gameSuffixText?.let { ResultMetaRow("游戏预设", it) }
-                    ResultMetaRow("科学计数", res.formatted.scientificText)
-                    if (!res.quantity.dimension.isDimensionless) {
-                        ResultMetaRow("量纲校验", res.quantity.dimension.readableName())
-                    }
-                }
-            }
-        }
-
-        // Dedicated Step-by-Step Solving & Parsing Card (Expanded by default!)
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("steps_card")
-        ) {
-            Column(modifier = Modifier.padding(14.dp)) {
-                Row(
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .weight(1f)
                         .clickable { onToggleSteps() },
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Icon(
+                        Icons.Default.FormatListNumbered,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        "解题过程",
+                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer
                     ) {
-                        Icon(
-                            Icons.Default.FormatListNumbered,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
-                        )
                         Text(
-                            "解析与计算过程",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
+                            "${res.steps.size} 步",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                         )
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer
-                        ) {
-                            Text(
-                                "共 ${res.steps.size} 步",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
                     }
                     Icon(
                         if (showSteps) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                        contentDescription = if (showSteps) "收起过程" else "展开过程",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
+                Text(
+                    if (isKeypadExpanded) "全屏" else "键盘",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { onToggleFullView() }
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                )
+            }
 
-                AnimatedVisibility(visible = showSteps) {
-                    Column(
-                        modifier = Modifier.padding(top = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(0.dp)
-                    ) {
-                        res.steps.forEachIndexed { idx, step ->
-                            val isLast = idx == res.steps.lastIndex
-                            Row(
+            AnimatedVisibility(visible = showSteps) {
+                Column(modifier = Modifier.padding(top = 8.dp)) {
+                    res.steps.forEachIndexed { idx, step ->
+                        val isLast = idx == res.steps.lastIndex
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 5.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(IntrinsicSize.Min)
+                                    .padding(top = 1.dp)
+                                    .size(19.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.9f))
                             ) {
-                                // Timeline indicator column
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    modifier = Modifier.width(26.dp)
-                                ) {
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier
-                                            .size(22.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.primary)
-                                    ) {
-                                        Text(
-                                            "${step.stepIndex}",
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 11.sp
-                                            ),
-                                            color = MaterialTheme.colorScheme.onPrimary
-                                        )
-                                    }
-                                    if (!isLast) {
-                                        Box(
-                                            modifier = Modifier
-                                                .width(2.dp)
-                                                .weight(1f)
-                                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
-                                        )
-                                    }
-                                }
-                                Spacer(Modifier.width(10.dp))
-                                Column(
+                                Text(
+                                    "${step.stepIndex}",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 10.sp
+                                    ),
+                                    color = MaterialTheme.colorScheme.onPrimary
+                                )
+                            }
+                            Spacer(Modifier.width(9.dp))
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(1.dp)
+                            ) {
+                                Text(
+                                    step.description,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Box(
                                     modifier = Modifier
-                                        .weight(1f)
-                                        .padding(bottom = if (isLast) 4.dp else 10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState())
                                 ) {
                                     Text(
-                                        step.description,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        step.detail,
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontFamily = JetBrainsMonoFamily,
+                                            fontSize = 13.sp,
+                                            lineHeight = 17.sp,
+                                            fontWeight = FontWeight.Medium
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1
                                     )
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.75f),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .horizontalScroll(rememberScrollState())
-                                                .padding(horizontal = 10.dp, vertical = 6.dp)
-                                        ) {
-                                            Text(
-                                                step.detail,
-                                                style = MaterialTheme.typography.bodyMedium.copy(
-                                                    fontFamily = JetBrainsMonoFamily,
-                                                    fontSize = 12.5.sp
-                                                ),
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1
-                                            )
-                                        }
-                                    }
                                 }
                             }
                         }
-
-                        if (res.quantity.provenanceNotes.isNotEmpty() || res.presetSummary.isNotBlank()) {
-                            Spacer(Modifier.height(6.dp))
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                "预设快照: ${res.presetSummary}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                        if (!isLast) {
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f),
+                                modifier = Modifier.padding(start = 28.dp)
                             )
+                        }
+                    }
+
+                    // Collapsible subtle provenance/preset note so math steps stay front and center
+                    if (res.presetSummary.isNotBlank() || res.quantity.provenanceNotes.isNotEmpty()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            if (showPresetFooter) "▾ 预设与溯源: ${res.presetSummary}" else "▸ 预设快照与单位来源",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { onTogglePresetFooter() }
+                                .padding(vertical = 2.dp)
+                        )
+                        if (showPresetFooter) {
                             res.quantity.provenanceNotes.forEach { note ->
                                 Text(
                                     "• $note",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
                                 )
                             }
                         }
@@ -908,87 +1041,43 @@ private fun ResultAndStepsSection(
 }
 
 @Composable
-private fun LimitWarningBanner(text: String) {
-    Surface(
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        shape = RoundedCornerShape(8.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Text(
-            text,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSecondaryContainer,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-        )
-    }
-}
-
-@Composable
-private fun ResultMetaRow(label: String, value: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(68.dp)
-        )
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .horizontalScroll(rememberScrollState()),
-            contentAlignment = Alignment.CenterEnd
-        ) {
-            SelectionContainer {
-                Text(
-                    value,
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFamily),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun SegmentedKeypadTabs(
     selected: KeypadTab,
     onSelect: (KeypadTab) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(10.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
-        modifier = Modifier.fillMaxWidth()
+        modifier = modifier.height(34.dp)
     ) {
         Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(3.dp),
-            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                .fillMaxSize()
+                .padding(2.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             KeypadTab.entries.forEach { tab ->
                 val isSelected = selected == tab
                 Surface(
                     onClick = { onSelect(tab) },
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(8.dp),
                     color = if (isSelected) MaterialTheme.colorScheme.surface else Color.Transparent,
-                    tonalElevation = if (isSelected) 2.dp else 0.dp,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
                 ) {
-                    Text(
-                        text = tab.label,
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                        ),
-                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 8.dp)
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = tab.label,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontSize = 12.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                            ),
+                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }
@@ -1003,11 +1092,11 @@ private fun BasicKeypad(
     onClear: () -> Unit,
     onEquals: () -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         // Slim quick-access row
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             val quickTokens = listOf(
                 "(" to "(",
@@ -1019,16 +1108,19 @@ private fun BasicKeypad(
             quickTokens.forEach { (label, token) ->
                 Surface(
                     onClick = { onKey(token) },
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                    shape = RoundedCornerShape(9.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
                     modifier = Modifier
                         .weight(1f)
-                        .height(34.dp)
+                        .height(30.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Text(
                             label,
-                            style = MaterialTheme.typography.labelLarge.copy(fontFamily = JetBrainsMonoFamily),
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontFamily = JetBrainsMonoFamily,
+                                fontSize = 12.5.sp
+                            ),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -1036,7 +1128,7 @@ private fun BasicKeypad(
             }
         }
 
-        // Perfectly aligned 4-column grid
+        // Borderless tonal 4-column grid (crisp, airy, modern!)
         val rows = listOf(
             listOf("C", "⌫", "%", "÷"),
             listOf("7", "8", "9", "×"),
@@ -1046,14 +1138,14 @@ private fun BasicKeypad(
         rows.forEach { row ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 row.forEach { key ->
                     val isOp = key in listOf("÷", "×", "-", "+", "%")
                     val isClear = key == "C"
                     val isBack = key == "⌫"
                     val containerColor = when {
-                        isClear -> MaterialTheme.colorScheme.errorContainer
+                        isClear -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.9f)
                         isOp -> MaterialTheme.colorScheme.primaryContainer
                         isBack -> MaterialTheme.colorScheme.surfaceVariant
                         else -> MaterialTheme.colorScheme.surface
@@ -1074,14 +1166,11 @@ private fun BasicKeypad(
                                 else -> onKey(key)
                             }
                         },
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(14.dp),
                         color = containerColor,
-                        border = if (!isOp && !isClear && !isBack) {
-                            BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-                        } else null,
                         modifier = Modifier
                             .weight(1f)
-                            .height(52.dp)
+                            .height(46.dp)
                             .testTag(tag)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -1090,7 +1179,7 @@ private fun BasicKeypad(
                                     Icons.AutoMirrored.Filled.Backspace,
                                     contentDescription = "退格",
                                     tint = contentColor,
-                                    modifier = Modifier.size(21.dp)
+                                    modifier = Modifier.size(19.dp)
                                 )
                             } else {
                                 Text(
@@ -1098,7 +1187,7 @@ private fun BasicKeypad(
                                     style = MaterialTheme.typography.titleLarge.copy(
                                         fontFamily = JetBrainsMonoFamily,
                                         fontWeight = if (isOp || isClear) FontWeight.Bold else FontWeight.SemiBold,
-                                        fontSize = 20.sp
+                                        fontSize = 19.sp
                                     ),
                                     color = contentColor
                                 )
@@ -1112,17 +1201,16 @@ private fun BasicKeypad(
         // Bottom row: 0, ., and wide primary '='
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(7.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             listOf("0", ".").forEach { key ->
                 Surface(
                     onClick = { onKey(key) },
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
                     modifier = Modifier
                         .weight(1f)
-                        .height(52.dp)
+                        .height(46.dp)
                         .testTag("key_$key")
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -1131,7 +1219,7 @@ private fun BasicKeypad(
                             style = MaterialTheme.typography.titleLarge.copy(
                                 fontFamily = JetBrainsMonoFamily,
                                 fontWeight = FontWeight.SemiBold,
-                                fontSize = 20.sp
+                                fontSize = 19.sp
                             ),
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -1140,14 +1228,14 @@ private fun BasicKeypad(
             }
             Button(
                 onClick = onEquals,
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary
                 ),
                 modifier = Modifier
                     .weight(2f)
-                    .height(52.dp)
+                    .height(46.dp)
                     .testTag("key_=")
             ) {
                 Text(
@@ -1155,7 +1243,7 @@ private fun BasicKeypad(
                     style = MaterialTheme.typography.headlineMedium.copy(
                         fontFamily = JetBrainsMonoFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 24.sp
+                        fontSize = 22.sp
                     )
                 )
             }
@@ -1175,23 +1263,25 @@ private fun ScientificKeypad(
         listOf("pi", "e", "nCr(", "nPr(", "mod"),
         listOf("gcd(", "lcm(", "(", ")", ","),
     )
-    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         rows.forEach { row ->
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 row.forEach { k ->
                     Surface(
                         onClick = { onKey(k) },
                         shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
                         modifier = Modifier
                             .weight(1f)
-                            .height(46.dp)
+                            .height(41.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Text(
                                 k,
-                                style = MaterialTheme.typography.labelLarge.copy(fontFamily = JetBrainsMonoFamily),
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontFamily = JetBrainsMonoFamily,
+                                    fontSize = 12.sp
+                                ),
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1
                             )
@@ -1202,25 +1292,28 @@ private fun ScientificKeypad(
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(7.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            FilledTonalIconButton(
+            Surface(
                 onClick = onBackspace,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant,
                 modifier = Modifier
-                    .width(64.dp)
-                    .height(48.dp)
+                    .width(60.dp)
+                    .height(42.dp)
             ) {
-                Icon(Icons.AutoMirrored.Filled.Backspace, contentDescription = "退格")
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.AutoMirrored.Filled.Backspace, contentDescription = "退格", modifier = Modifier.size(19.dp))
+                }
             }
             Button(
                 onClick = onEquals,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .weight(1f)
-                    .height(48.dp)
+                    .height(42.dp)
             ) {
-                Text("计算并展开步骤 =", style = MaterialTheme.typography.titleMedium)
+                Text("计算 =", style = MaterialTheme.typography.titleMedium)
             }
         }
     }
@@ -1239,23 +1332,22 @@ private fun UnitsChineseKeypad(
         listOf("kg", "g", "lb", "m", "km"),
         listOf(" to ", "°C", "°F", "CNY", "USD"),
     )
-    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         rows.forEach { row ->
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 row.forEach { k ->
                     Surface(
                         onClick = { onKey(k) },
                         shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
                         modifier = Modifier
                             .weight(1f)
-                            .height(44.dp)
+                            .height(38.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Text(
                                 k.trim(),
-                                style = MaterialTheme.typography.labelLarge,
+                                style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.5.sp),
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1
                             )
@@ -1266,25 +1358,28 @@ private fun UnitsChineseKeypad(
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(7.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            FilledTonalIconButton(
+            Surface(
                 onClick = onBackspace,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant,
                 modifier = Modifier
-                    .width(64.dp)
-                    .height(46.dp)
+                    .width(60.dp)
+                    .height(40.dp)
             ) {
-                Icon(Icons.AutoMirrored.Filled.Backspace, contentDescription = "退格")
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.AutoMirrored.Filled.Backspace, contentDescription = "退格", modifier = Modifier.size(19.dp))
+                }
             }
             Button(
                 onClick = onEquals,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .weight(1f)
-                    .height(46.dp)
+                    .height(40.dp)
             ) {
-                Text("换算 / 求值并展开步骤 =", style = MaterialTheme.typography.titleMedium)
+                Text("换算 / 求值 =", style = MaterialTheme.typography.titleMedium)
             }
         }
     }
